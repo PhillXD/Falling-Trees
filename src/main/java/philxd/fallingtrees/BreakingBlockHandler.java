@@ -1,0 +1,279 @@
+package philxd.fallingtrees;
+
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+
+import java.util.*;
+
+public class BreakingBlockHandler {
+    
+    public static void handleBreakingBlock(BlockEvent.BreakEvent event) {
+        BlockPos pos = event.getPos().above();
+        LevelAccessor level = event.getLevel();
+        if (level.isClientSide()) return;
+        
+        List<BlockPos> blocksToIgnore = new ArrayList<>();
+        blocksToIgnore.add(event.getPos());
+        
+        TreeDetectionResult result = TreeDetection(pos, level, blocksToIgnore);
+        
+        if(result == null) return;
+        ServerSubLevel subLevel = result.subLevel;
+
+        if(subLevel == null) return;
+        
+        double PlayerX = event.getPlayer().getX();
+        double PlayerZ = event.getPlayer().getZ();
+        TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(PlayerX, 0, PlayerZ));
+        
+        Fallingtrees.pendingImpulses.add(
+                new ImpulseData(
+                        subLevel,
+                        directionData.treeDir.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get()),
+                        directionData.angular.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get())
+                )
+        );
+    }
+
+    public static void handleLivingBreakingBlock(LivingDestroyBlockEvent event) {
+
+        BlockPos pos = event.getPos().above();
+        LevelAccessor level = event.getEntity().level();
+        if (level.isClientSide()) return;
+
+        List<BlockPos> blocksToIgnore = new ArrayList<>();
+        blocksToIgnore.add(event.getPos());
+
+        TreeDetectionResult result = TreeDetection(pos, level, blocksToIgnore);
+
+        if(result == null) return;
+        ServerSubLevel subLevel = result.subLevel;
+
+        if(subLevel == null) return;
+
+        double PlayerX = event.getEntity().getX();
+        double PlayerZ = event.getEntity().getZ();
+        TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(PlayerX, 0, PlayerZ));
+
+        Fallingtrees.pendingImpulses.add(
+                new ImpulseData(
+                        subLevel,
+                        directionData.treeDir.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get()),
+                        directionData.angular.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get())
+                )
+        );
+    }
+
+    public static class TreeDirectionData {
+        Vector3d treeDir;
+        Vector3d angular;
+        
+        TreeDirectionData(Vector3d treeDir, Vector3d angular) {
+            this.treeDir = treeDir;
+            this.angular = angular;
+        }
+    }
+    
+    private static TreeDirectionData GetDirectionData(BlockPos treeLocation, Vector3d TriggerLocation)
+    {
+        Vector3d vec = new Vector3d(treeLocation.getX() + 0.5, 0, treeLocation.getZ() + 0.5);
+        Vector3d treeDir = vec.sub(new Vector3d(TriggerLocation.x, 0, TriggerLocation.z)).normalize();
+        Vector3d angular = new Vector3d(treeDir.z, 0, -treeDir.x);
+        return new TreeDirectionData(treeDir, angular);
+    }
+    
+    private static TreeDetectionResult TreeDetection(BlockPos pos, LevelAccessor levelAc, List<BlockPos> blocksToIgnore) {
+        if (levelAc instanceof Level level) {
+            if(Sable.HELPER.getContaining(level, new Vec3i(pos.getX(), pos.getY(), pos.getZ())) != null) return null;
+
+            BFSResult result = bfs(level, pos, BlockTags.LOGS, Config.MAX_BLOCKS_FOR_TREE.get(), blocksToIgnore);
+            if (result == null) return null;
+            
+            List<BlockPos> blocks = result.poses;
+
+            final BoundingBox boundingBox = BoundingBox.fromCorners(pos, pos);
+            final BoundingBox3i bounds = new BoundingBox3i(boundingBox);
+            bounds.set(
+                    result.Min.getX() - 1,
+                    result.Min.getY() - 1,
+                    result.Min.getZ() - 1,
+                    result.Max.getX() + 1,
+                    result.Max.getY() + 1,
+                    result.Max.getZ() + 1
+            );
+
+            final ServerSubLevel subLevel = SubLevelAssemblyHelper.assembleBlocks((ServerLevel) level, pos, blocks, bounds);
+            return new TreeDetectionResult(subLevel, blocks);
+        }
+        return null;
+    }
+
+    static @Nullable BFSResult bfs(LevelAccessor level, @NotNull BlockPos start, TagKey<Block> filter, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
+        List<BlockPos> result = new ArrayList<>();
+        Set<BlockPos> visited = new HashSet<>();
+        Queue<BlockPos> queue = new LinkedList<>();
+
+        int minX = start.getX();
+        int minY = start.getY();
+        int minZ = start.getZ();
+        int maxX = start.getX();
+        int maxY = start.getY();
+        int maxZ = start.getZ();
+        
+        int count = 1;
+        
+        boolean hasLeaves = false;
+        
+        // 18 possible moves
+        int[][] directions = {
+                {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1},
+                {1,1,0}, {-1,1,0}, {1,-1,0}, {-1,-1,0},
+                {1,0,1}, {-1,0,1}, {1,0,-1}, {-1,0,-1},
+                {0,1,1}, {0,-1,1}, {0,1,-1}, {0,-1,-1}
+        };
+        
+        int[][] leafDirections = {
+                {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}
+        };
+
+        for (BlockPos blockPos : blocksToIgnore) {
+            visited.add(blockPos);
+        }
+        
+        queue.add(start);
+
+        while (!queue.isEmpty()) {
+            BlockPos current = queue.poll();
+            result.add(current);
+            BlockState lastBlockState = level.getBlockState(current);
+            int[][] nextDirections;
+            if(lastBlockState.is(filter)) {
+                nextDirections = directions;
+            }else {
+                nextDirections = leafDirections;
+            }
+            
+            for (int[] dir : nextDirections) {
+
+                
+                BlockPos next = new BlockPos(
+                        current.getX() + dir[0],
+                        current.getY() + dir[1],
+                        current.getZ() + dir[2]
+                );
+                
+                BlockState blockState = level.getBlockState(next);
+
+                if (!visited.contains(next) && blockState.is(Blocks.VINE)) {
+                    BlockPos vinePos = next;
+                    while(!visited.contains(vinePos) && level.getBlockState(vinePos).is(Blocks.VINE)) {
+                        visited.add(vinePos);
+                        result.add(vinePos);
+                        vinePos = vinePos.below();
+                    }
+                    continue;
+                }
+                
+                if (blockState.hasProperty(LeavesBlock.PERSISTENT)) {
+                    boolean persistent = blockState.getValue(LeavesBlock.PERSISTENT);
+                    if (persistent) continue;
+                }
+                
+                if(lastBlockState.is(filter) && Arrays.equals(dir, new int[]{0, -1, 0})) {
+                    boolean isSolidSupport = !blockState.getCollisionShape(level, next).isEmpty();
+                    
+                    if( isSolidSupport 
+                        && !visited.contains(next)
+                        && !blockState.is(BlockTags.LEAVES)
+                        && !blockState.is(BlockTags.AIR)
+                        && !blockState.is(BlockTags.LOGS)) return null;
+                }
+
+                if (!visited.contains(next) && (blockState.is(filter) || blockState.is(BlockTags.LEAVES)) ) {
+                    
+                    if(blockState.hasProperty(LeavesBlock.DISTANCE)) {
+                        int distance = blockState.getValue(LeavesBlock.DISTANCE);
+                        if(distance > 6) continue;
+                        if(lastBlockState.hasProperty(LeavesBlock.DISTANCE)) {
+                            int lastDistance = lastBlockState.getValue(LeavesBlock.DISTANCE);
+                            if(lastDistance >= distance) continue;
+                        }
+                        hasLeaves = true;
+                    }
+                    if(blockState.is(filter) && lastBlockState.hasProperty(LeavesBlock.DISTANCE)) {
+                        int distance = lastBlockState.getValue(LeavesBlock.DISTANCE);
+                        if(distance > 1) continue;
+                    }
+                    
+                    visited.add(next);
+                    queue.add(next);
+                    
+                    // Update bounds
+                    minX = Math.min(minX, next.getX());
+                    minY = Math.min(minY, next.getY());
+                    minZ = Math.min(minZ, next.getZ());
+                    maxX = Math.max(maxX, next.getX());
+                    maxY = Math.max(maxY, next.getY());
+                    maxZ = Math.max(maxZ, next.getZ());
+                    
+                    count++;
+                    if (count >= MaxBlockCount) {
+                        return null;
+                    }
+                }
+            }
+        }
+        if (!hasLeaves) return null;
+        return new BFSResult(result, new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
+    }
+
+    public static void handleExplosion(Level level, List<BlockPos> validBlocks, Vec3 center) {
+        Set<BlockPos> checkedPositions = new HashSet<>(validBlocks);
+        
+        List<BlockPos> blocksToIgnore = new ArrayList<>(validBlocks);
+        
+        //Filter out blocks to only keep the top most
+        validBlocks.removeIf(pos ->
+                checkedPositions.contains(pos.above())
+        );
+        validBlocks = validBlocks.stream().map(BlockPos::above).toList();
+        checkedPositions.clear();
+        
+        for (BlockPos pos : validBlocks) {
+            if (checkedPositions.contains(pos)) continue;
+            
+            TreeDetectionResult result = TreeDetection(pos, level, blocksToIgnore);
+            if(result == null) continue;
+            checkedPositions.addAll(result.logs);
+            TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(center.x, 0, center.z));
+
+            Fallingtrees.pendingImpulses.add(
+                    new ImpulseData(
+                            result.subLevel,
+                            directionData.treeDir.add(0, 0.33333, 0).mul(6).mul(Config.EXPLOSION_FORCE_MULTIPLIER.get()),
+                            directionData.angular.mul(6).mul(Config.EXPLOSION_FORCE_MULTIPLIER.get())
+                    )
+            );
+        }
+    }
+}
