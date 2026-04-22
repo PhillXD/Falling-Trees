@@ -193,6 +193,14 @@ public class BreakingBlockHandler {
                     }
                     continue;
                 }
+
+                if(Arrays.equals(dir, new int[]{0, 1, 0})) {
+                    if(blockState.is(Blocks.SNOW)) {
+                        visited.add(next);
+                        result.add(next);
+                        continue;
+                    }
+                }
                 
                 if (blockState.hasProperty(LeavesBlock.PERSISTENT)) {
                     boolean persistent = blockState.getValue(LeavesBlock.PERSISTENT);
