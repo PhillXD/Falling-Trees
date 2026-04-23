@@ -11,11 +11,9 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
-import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 
@@ -31,16 +29,8 @@ public class Fallingtrees {
     public static List<ImpulseData> pendingImpulses = new ArrayList<>();
     
     public Fallingtrees(IEventBus modEventBus, ModContainer modContainer) {
-        //NeoForge.EVENT_BUS.register(this);
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
-
-    // You can use SubscribeEvent and let the Event Bus discover methods to call
-    /*
-    @SubscribeEvent
-    public void onServerStarting(ServerStartingEvent event) {
-    }
-    */
     
     @EventBusSubscriber(modid = MODID, bus = EventBusSubscriber.Bus.GAME)
     public static class BlockEventHandler {

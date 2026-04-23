@@ -130,9 +130,12 @@ public class BreakingBlockHandler {
 
     static @Nullable BFSResult bfs(LevelAccessor level, @NotNull BlockPos start, TagKey<Block> filter, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
         List<BlockPos> result = new ArrayList<>();
+        List<BlockPos> PendingRemoval = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
         Queue<BlockPos> queue = new LinkedList<>();
 
+        List<BlockPos> mightRemove = Config.DESTROY_LEAVES.get() ? PendingRemoval : result;
+        
         int minX = start.getX();
         int minY = start.getY();
         int minZ = start.getZ();
@@ -164,8 +167,14 @@ public class BreakingBlockHandler {
 
         while (!queue.isEmpty()) {
             BlockPos current = queue.poll();
-            result.add(current);
             BlockState lastBlockState = level.getBlockState(current);
+            
+            if(lastBlockState.is(BlockTags.LEAVES)) {
+                mightRemove.add(current);
+            }else {
+                result.add(current);
+            }
+            
             int[][] nextDirections;
             if(lastBlockState.is(filter)) {
                 nextDirections = directions;
@@ -188,7 +197,7 @@ public class BreakingBlockHandler {
                     BlockPos vinePos = next;
                     while(!visited.contains(vinePos) && level.getBlockState(vinePos).is(Blocks.VINE)) {
                         visited.add(vinePos);
-                        result.add(vinePos);
+                        mightRemove.add(vinePos);
                         vinePos = vinePos.below();
                     }
                     continue;
@@ -197,7 +206,7 @@ public class BreakingBlockHandler {
                 if(Arrays.equals(dir, new int[]{0, 1, 0})) {
                     if(blockState.is(Blocks.SNOW)) {
                         visited.add(next);
-                        result.add(next);
+                        mightRemove.add(next);
                         continue;
                     }
                 }
@@ -217,6 +226,13 @@ public class BreakingBlockHandler {
                         && !blockState.is(BlockTags.LOGS)) return null;
                 }
 
+                if(!visited.contains(next) && blockState.is(Blocks.COCOA) && lastBlockState.is(filter)) {
+                    if(dir[1] != 0) continue; //Only allow cocoa blocks at the same level of the checked block
+                    visited.add(next);
+                    result.add(next);
+                    continue;
+                }
+                
                 if (!visited.contains(next) && (blockState.is(filter) || blockState.is(BlockTags.LEAVES)) ) {
                     
                     if(blockState.hasProperty(LeavesBlock.DISTANCE)) {
@@ -252,6 +268,22 @@ public class BreakingBlockHandler {
             }
         }
         if (!hasLeaves) return null;
+        
+        int removalCount = 0;
+        
+        //Only spawn particles for ~ 20 blocks
+        
+        int removalParticleReduction = Math.max(PendingRemoval.size() / 20, 8);
+        
+        for (BlockPos pos: PendingRemoval) {
+            if(removalCount % removalParticleReduction == 0) {
+                level.destroyBlock(pos, false);
+            }else {
+                level.removeBlock(pos, false);
+            }
+            removalCount++;
+        }
+        
         return new BFSResult(result, new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
     }
 
