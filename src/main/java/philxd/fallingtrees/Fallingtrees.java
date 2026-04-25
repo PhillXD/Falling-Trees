@@ -11,6 +11,8 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -74,7 +76,19 @@ public class Fallingtrees {
                                 true
                         );
             }
-            pendingImpulses.removeIf(sub -> sub.ticksToImpults-- <= 0);
+            pendingImpulses.removeIf(sub -> sub.ticksToImpulse-- <= 0);
+        }
+
+        @SubscribeEvent
+        public static void onConfigReload(ModConfigEvent event) {
+            if (event.getConfig().getSpec() == Config.SPEC) {
+                Config.rebuildCaches();
+            }
+        }
+
+        @SubscribeEvent
+        public static void onTagsUpdated(TagsUpdatedEvent event) {
+            Config.rebuildCaches();
         }
     }
 }

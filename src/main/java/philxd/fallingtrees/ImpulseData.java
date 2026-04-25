@@ -7,7 +7,7 @@ public class ImpulseData {
     ServerSubLevel subLevelToImpulse;
     Vector3d linearImpulse;
     Vector3d angularImpulse;
-    int ticksToImpults = 1;
+    int ticksToImpulse = 1;
     
     ImpulseData(ServerSubLevel subLevelToImpulse, Vector3d linearImpulse, Vector3d angularImpulse) {
         this.subLevelToImpulse = subLevelToImpulse;

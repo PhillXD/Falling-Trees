@@ -1,8 +1,17 @@
 package philxd.fallingtrees;
 
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
+
+import java.util.List;
+import java.util.Set;
 
 // An example config class. This is not required, but it's a good idea to have one to keep your config organized.
 // Demonstrates how to use Neo's config APIs
@@ -14,9 +23,63 @@ public class Config {
     public static final ModConfigSpec.IntValue MAX_BLOCKS_FOR_TREE = BUILDER.comment("Maximum number of blocks that can be broken in a single tree fall").defineInRange("maxBlocksForTree", 650, 1, 10000);
     public static final ModConfigSpec.BooleanValue DESTROY_LEAVES = BUILDER.comment("Whether leaves should be destroyed when a tree falls").define("destroyLeaves", false);
     
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> LOGS_ = BUILDER.comment("List of logs to be considered as tree logs").defineList("logs",java.util.List.of("#minecraft:logs"), Config::validateItemName);
+
+    private static boolean validateItemName(Object o) {
+        return true; //I don't know how I would check if it's a valid item/tag, so I'll just allow everything for now
+    }
+
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> LEAVES_ = BUILDER.comment("List of leaves to be considered as tree leaves").defineList("leaves", java.util.List.of("#minecraft:leaves"), Config::validateItemName);
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> SIDE_ATTACH_ = BUILDER.comment("List of blocks that can be attached to tree logs on the side e.g. Cocoa").defineList("sideAttach", java.util.List.of("minecraft:cocoa"), Config::validateItemName);
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> TOP_ATTACH_ = BUILDER.comment("List of blocks that can be attached to a tree on the top e.g. Snow").defineList("topAttach", java.util.List.of("minecraft:moss_carpet", "minecraft:snow", "#minecraft:wool_carpets"), Config::validateItemName);
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> SIDE_HANG_ = BUILDER.comment("List of blocks that can hang from a tree on the side e.g. Vine (Vanilla is always included)").defineList("sideHang", java.util.List.of("minecraft:vine"), Config::validateItemName);
+    
+    public static final Set<Block> LOGS = new ObjectOpenHashSet<>();
+    public static final Set<Block> LEAVES = new ObjectOpenHashSet<>();
+    public static final Set<Block> SIDE_ATTACH = new ObjectOpenHashSet<>();
+    public static final Set<Block> TOP_ATTACH = new ObjectOpenHashSet<>();
+    public static final Set<Block> SIDE_HANG = new ObjectOpenHashSet<>();
+    
     static final ModConfigSpec SPEC = BUILDER.build();
 
-    private static boolean validateItemName(final Object obj) {
-        return obj instanceof String itemName && BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemName));
+    public static void rebuildCaches() {
+        LOGS.clear();
+        LEAVES.clear();
+        SIDE_ATTACH.clear();
+        TOP_ATTACH.clear();
+        SIDE_HANG.clear();
+        
+        resolveBlocks(LOGS_.get(), LOGS);
+        resolveBlocks(LEAVES_.get(), LEAVES);
+        resolveBlocks(SIDE_ATTACH_.get(), SIDE_ATTACH);
+        resolveBlocks(TOP_ATTACH_.get(), TOP_ATTACH);
+        resolveBlocks(SIDE_HANG_.get(), SIDE_HANG);
+    }
+
+    private static void resolveBlocks(
+            List<? extends String> entries,
+            Set<Block> output
+    ) {
+        Registry<Block> registry = BuiltInRegistries.BLOCK;
+
+        for (String entry : entries) {
+            if (entry.startsWith("#")) {
+                ResourceLocation rl = ResourceLocation.tryParse(entry.substring(1));
+                if (rl != null) {
+                    TagKey<Block> tag = TagKey.create(Registries.BLOCK, rl);
+
+                    registry.getTag(tag).ifPresent(holderSet -> {
+                        for (Holder<Block> holder : holderSet) {
+                            output.add(holder.value());
+                        }
+                    });
+                }
+            } else {
+                ResourceLocation rl = ResourceLocation.tryParse(entry);
+                if (rl != null) {
+                    registry.getOptional(rl).ifPresent(output::add);
+                }
+            }
+        }
     }
 }

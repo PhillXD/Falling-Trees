@@ -102,11 +102,31 @@ public class BreakingBlockHandler {
         return new TreeDirectionData(treeDir, angular);
     }
     
+    private static boolean isLog(BlockState state){
+        return state.is(BlockTags.LOGS) || Config.LOGS.contains(state.getBlock());
+    }
+    
+    private static boolean isLeaf(BlockState state) {
+        return state.is(BlockTags.LEAVES) || Config.LEAVES.contains(state.getBlock());
+    }
+    
+    private static boolean isSideAttach(BlockState state){
+        return Config.SIDE_ATTACH.contains(state.getBlock());
+    }
+    
+    private static boolean isTopAttach(BlockState state){
+        return Config.TOP_ATTACH.contains(state.getBlock());
+    }
+    
+    private static boolean isSideHang(BlockState state){
+        return Config.SIDE_HANG.contains(state.getBlock());
+    }
+    
     private static TreeDetectionResult TreeDetection(BlockPos pos, LevelAccessor levelAc, List<BlockPos> blocksToIgnore) {
         if (levelAc instanceof Level level) {
             if(Sable.HELPER.getContaining(level, new Vec3i(pos.getX(), pos.getY(), pos.getZ())) != null) return null;
 
-            BFSResult result = bfs(level, pos, BlockTags.LOGS, Config.MAX_BLOCKS_FOR_TREE.get(), blocksToIgnore);
+            BFSResult result = bfs(level, pos, Config.MAX_BLOCKS_FOR_TREE.get(), blocksToIgnore);
             if (result == null) return null;
             
             List<BlockPos> blocks = result.poses;
@@ -128,7 +148,7 @@ public class BreakingBlockHandler {
         return null;
     }
 
-    static @Nullable BFSResult bfs(LevelAccessor level, @NotNull BlockPos start, TagKey<Block> filter, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
+    static @Nullable BFSResult bfs(LevelAccessor level, @NotNull BlockPos start, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
         List<BlockPos> result = new ArrayList<>();
         List<BlockPos> PendingRemoval = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
@@ -169,14 +189,14 @@ public class BreakingBlockHandler {
             BlockPos current = queue.poll();
             BlockState lastBlockState = level.getBlockState(current);
             
-            if(lastBlockState.is(BlockTags.LEAVES)) {
+            if(Config.LEAVES.contains(lastBlockState.getBlock())) {
                 mightRemove.add(current);
             }else {
                 result.add(current);
             }
             
             int[][] nextDirections;
-            if(lastBlockState.is(filter)) {
+            if(Config.LOGS.contains(lastBlockState.getBlock())) {
                 nextDirections = directions;
             }else {
                 nextDirections = leafDirections;
@@ -193,9 +213,9 @@ public class BreakingBlockHandler {
                 
                 BlockState blockState = level.getBlockState(next);
 
-                if (!visited.contains(next) && blockState.is(Blocks.VINE)) {
+                if (!visited.contains(next) && Config.SIDE_HANG.contains(blockState.getBlock())) {
                     BlockPos vinePos = next;
-                    while(!visited.contains(vinePos) && level.getBlockState(vinePos).is(Blocks.VINE)) {
+                    while(!visited.contains(vinePos) && Config.SIDE_HANG.contains(level.getBlockState(vinePos).getBlock())) {
                         visited.add(vinePos);
                         mightRemove.add(vinePos);
                         vinePos = vinePos.below();
@@ -204,7 +224,7 @@ public class BreakingBlockHandler {
                 }
 
                 if(Arrays.equals(dir, new int[]{0, 1, 0})) {
-                    if(blockState.is(Blocks.SNOW)) {
+                    if(Config.TOP_ATTACH.contains(blockState.getBlock())) {
                         visited.add(next);
                         mightRemove.add(next);
                         continue;
@@ -216,24 +236,24 @@ public class BreakingBlockHandler {
                     if (persistent) continue;
                 }
                 
-                if(lastBlockState.is(filter) && Arrays.equals(dir, new int[]{0, -1, 0})) {
+                if(Config.LOGS.contains(lastBlockState.getBlock()) && Arrays.equals(dir, new int[]{0, -1, 0})) {
                     boolean isSolidSupport = !blockState.getCollisionShape(level, next).isEmpty();
                     
                     if( isSolidSupport 
                         && !visited.contains(next)
-                        && !blockState.is(BlockTags.LEAVES)
+                        && !Config.LEAVES.contains(blockState.getBlock())
                         && !blockState.is(BlockTags.AIR)
-                        && !blockState.is(BlockTags.LOGS)) return null;
+                        && !Config.LOGS.contains(blockState.getBlock())) return null;
                 }
 
-                if(!visited.contains(next) && blockState.is(Blocks.COCOA) && lastBlockState.is(filter)) {
+                if(!visited.contains(next) && Config.SIDE_ATTACH.contains(blockState.getBlock()) && Config.LOGS.contains(lastBlockState.getBlock())) {
                     if(dir[1] != 0) continue; //Only allow cocoa blocks at the same level of the checked block
                     visited.add(next);
                     result.add(next);
                     continue;
                 }
                 
-                if (!visited.contains(next) && (blockState.is(filter) || blockState.is(BlockTags.LEAVES)) ) {
+                if (!visited.contains(next) && (Config.LOGS.contains(blockState.getBlock()) || Config.LEAVES.contains(blockState.getBlock())) ) {
                     
                     if(blockState.hasProperty(LeavesBlock.DISTANCE)) {
                         int distance = blockState.getValue(LeavesBlock.DISTANCE);
@@ -244,7 +264,7 @@ public class BreakingBlockHandler {
                         }
                         hasLeaves = true;
                     }
-                    if(blockState.is(filter) && lastBlockState.hasProperty(LeavesBlock.DISTANCE)) {
+                    if(Config.LOGS.contains(blockState.getBlock()) && lastBlockState.hasProperty(LeavesBlock.DISTANCE)) {
                         int distance = lastBlockState.getValue(LeavesBlock.DISTANCE);
                         if(distance > 1) continue;
                     }
