@@ -8,11 +8,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -148,11 +145,23 @@ public class BreakingBlockHandler {
         return null;
     }
 
+    private static final int[][] directions = {
+            {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1},
+            {1,1,0}, {-1,1,0}, {1,-1,0}, {-1,-1,0},
+            {1,0,1}, {-1,0,1}, {1,0,-1}, {-1,0,-1},
+            {0,1,1}, {0,-1,1}, {0,1,-1}, {0,-1,-1}
+    };
+    
+    private static final int[][] leafDirections = {
+            {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}
+    };
+    
     static @Nullable BFSResult bfs(LevelAccessor level, @NotNull BlockPos start, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
         List<BlockPos> result = new ArrayList<>();
         List<BlockPos> PendingRemoval = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
         Queue<BlockPos> queue = new LinkedList<>();
+        Map<BlockPos, Integer> leafDistance = new HashMap<>();
 
         List<BlockPos> mightRemove = Config.DESTROY_LEAVES.get() ? PendingRemoval : result;
         
@@ -167,17 +176,6 @@ public class BreakingBlockHandler {
         
         boolean hasLeaves = false;
         
-        // 18 possible moves
-        int[][] directions = {
-                {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1},
-                {1,1,0}, {-1,1,0}, {1,-1,0}, {-1,-1,0},
-                {1,0,1}, {-1,0,1}, {1,0,-1}, {-1,0,-1},
-                {0,1,1}, {0,-1,1}, {0,1,-1}, {0,-1,-1}
-        };
-        
-        int[][] leafDirections = {
-                {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}
-        };
 
         for (BlockPos blockPos : blocksToIgnore) {
             visited.add(blockPos);
@@ -263,10 +261,30 @@ public class BreakingBlockHandler {
                             if(lastDistance >= distance) continue;
                         }
                         hasLeaves = true;
+                    }else if(Config.LEAVES.contains(blockState.getBlock())){
+                        if(leafDistance.containsKey(current)){
+                            int distance = leafDistance.get(current) + 1;
+                            int myDistance = leafDistance.getOrDefault(next, 6);
+                            if(distance >= myDistance) continue;
+                            leafDistance.put(next, distance);
+                        }else {
+                            leafDistance.put(next, 1);
+                        }
+                        hasLeaves = true;
                     }
-                    if(Config.LOGS.contains(blockState.getBlock()) && lastBlockState.hasProperty(LeavesBlock.DISTANCE)) {
-                        int distance = lastBlockState.getValue(LeavesBlock.DISTANCE);
-                        if(distance > 1) continue;
+                    if(Config.LOGS.contains(blockState.getBlock()) && Config.LEAVES.contains(lastBlockState.getBlock())) {
+                        if(blockState.hasProperty(LeavesBlock.DISTANCE)) {
+                            int distance = lastBlockState.getValue(LeavesBlock.DISTANCE);
+                            if (distance > 1) continue;
+                        }else {
+                            if(leafDistance.containsKey(current)){
+                                int distance = leafDistance.get(current);
+                                if(distance > 1) {
+                                    handleOtherTreeLeafSpread(next, leafDistance, level, result, queue);
+                                    continue;
+                                }
+                            }
+                        }
                     }
                     
                     visited.add(next);
@@ -305,6 +323,39 @@ public class BreakingBlockHandler {
         }
         
         return new BFSResult(result, new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
+    }
+
+    private static void handleOtherTreeLeafSpread(BlockPos startPos, Map<BlockPos, Integer> leafDistance, LevelAccessor level, List<BlockPos> result, Queue<BlockPos> queue) {
+        Set<BlockPos> Visited = new HashSet<>();
+        Queue<BlockPos> NextBatch = new LinkedList<>();
+        Queue<BlockPos> Remaining = new LinkedList<>();
+        
+        Remaining.add(startPos);
+        
+        Visited.add(startPos);
+        int logDistance = 1;
+        while(logDistance < 6) {
+            while (!Remaining.isEmpty()) {
+                BlockPos next = Remaining.poll();
+                for (int[] direction : leafDirections) {
+                    BlockPos newPos = next.offset(direction[0], direction[1], direction[2]);
+                    if (Visited.contains(newPos)) continue;
+                    if (Config.LEAVES.contains(level.getBlockState(newPos).getBlock())) {
+                        int oldDist = leafDistance.getOrDefault(newPos, 10);
+                        if (logDistance < oldDist) {
+                            leafDistance.put(newPos, logDistance);
+                            result.remove(newPos);
+                            queue.remove(newPos);
+                            NextBatch.add(newPos);
+                        }
+                    }
+                    Visited.add(newPos);
+                }
+            }
+            Remaining = NextBatch;
+            NextBatch = new LinkedList<>();
+            logDistance++;
+        }
     }
 
     public static void handleExplosion(Level level, List<BlockPos> validBlocks, Vec3 center) {
