@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -24,61 +25,29 @@ import java.util.*;
 
 public class BreakingBlockHandler {
     
-    public static void handleBreakingBlock(BlockEvent.BreakEvent event) {
-        BlockPos pos = event.getPos().above();
-        LevelAccessor level = event.getLevel();
-        if (level.isClientSide()) return;
-        
-        List<BlockPos> blocksToIgnore = new ArrayList<>();
-        blocksToIgnore.add(event.getPos());
-        
-        TreeDetectionResult result = TreeDetection(pos, level, blocksToIgnore);
-        
-        if(result == null) return;
-        ServerSubLevel subLevel = result.subLevel;
+    public static void handleBreakingMushroomBlock(BlockEvent.BreakEvent event) {
+        handleBlockBroken(event.getPos(), event.getPlayer(), BreakingBlockHandler::MushroomDetection);
+    }
+    
+    public static void handleBreakingTreeBlock(BlockEvent.BreakEvent event) {
+        handleBlockBroken(event.getPos(), event.getPlayer(), BreakingBlockHandler::TreeDetection);
+    }
 
-        if(subLevel == null) return;
-        
-        double PlayerX = event.getPlayer().getX();
-        double PlayerZ = event.getPlayer().getZ();
-        TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(PlayerX, 0, PlayerZ));
-        
-        Fallingtrees.pendingImpulses.add(
-                new ImpulseData(
-                        subLevel,
-                        directionData.treeDir.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get()),
-                        directionData.angular.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get())
-                )
+    public static void handleLivingBreakingMushroomBlock(LivingDestroyBlockEvent event) {
+        handleBlockBroken(event.getPos(), event.getEntity(), BreakingBlockHandler::MushroomDetection);
+    }
+
+    @FunctionalInterface
+    public interface DetectionFunction {
+        TreeDetectionResult detect(
+                BlockPos pos,
+                LevelAccessor levelAc,
+                List<BlockPos> blocksToIgnore
         );
     }
 
-    public static void handleLivingBreakingBlock(LivingDestroyBlockEvent event) {
-
-        BlockPos pos = event.getPos().above();
-        LevelAccessor level = event.getEntity().level();
-        if (level.isClientSide()) return;
-
-        List<BlockPos> blocksToIgnore = new ArrayList<>();
-        blocksToIgnore.add(event.getPos());
-
-        TreeDetectionResult result = TreeDetection(pos, level, blocksToIgnore);
-
-        if(result == null) return;
-        ServerSubLevel subLevel = result.subLevel;
-
-        if(subLevel == null) return;
-
-        double PlayerX = event.getEntity().getX();
-        double PlayerZ = event.getEntity().getZ();
-        TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(PlayerX, 0, PlayerZ));
-
-        Fallingtrees.pendingImpulses.add(
-                new ImpulseData(
-                        subLevel,
-                        directionData.treeDir.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get()),
-                        directionData.angular.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get())
-                )
-        );
+    public static void handleLivingBreakingTreeBlock(LivingDestroyBlockEvent event) {
+        handleBlockBroken(event.getPos(), event.getEntity(), BreakingBlockHandler::TreeDetection);
     }
 
     public static class TreeDirectionData {
@@ -90,6 +59,34 @@ public class BreakingBlockHandler {
             this.angular = angular;
         }
     }
+
+    public static void handleBlockBroken(BlockPos blockPos, LivingEntity entity, DetectionFunction detection) {
+        BlockPos pos = blockPos.above();
+        LevelAccessor level = entity.level();
+        if (level.isClientSide()) return;
+
+        List<BlockPos> blocksToIgnore = new ArrayList<>();
+        blocksToIgnore.add(blockPos);
+
+        TreeDetectionResult result = detection.detect(pos, level, blocksToIgnore);
+
+        if(result == null) return;
+        ServerSubLevel subLevel = result.subLevel;
+
+        if(subLevel == null) return;
+
+        double PlayerX = entity.getX();
+        double PlayerZ = entity.getZ();
+        TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(PlayerX, 0, PlayerZ));
+
+        Fallingtrees.pendingImpulses.add(
+                new ImpulseData(
+                        subLevel,
+                        directionData.treeDir.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get()),
+                        directionData.angular.mul(2).mul(Config.BREAK_FORCE_MULTIPLIER.get())
+                )
+        );
+    }
     
     private static TreeDirectionData GetDirectionData(BlockPos treeLocation, Vector3d TriggerLocation)
     {
@@ -99,33 +96,39 @@ public class BreakingBlockHandler {
         return new TreeDirectionData(treeDir, angular);
     }
     
-    private static boolean isLog(BlockState state){
-        return state.is(BlockTags.LOGS) || Config.LOGS.contains(state.getBlock());
-    }
-    
-    private static boolean isLeaf(BlockState state) {
-        return state.is(BlockTags.LEAVES) || Config.LEAVES.contains(state.getBlock());
-    }
-    
-    private static boolean isSideAttach(BlockState state){
-        return Config.SIDE_ATTACH.contains(state.getBlock());
-    }
-    
-    private static boolean isTopAttach(BlockState state){
-        return Config.TOP_ATTACH.contains(state.getBlock());
-    }
-    
-    private static boolean isSideHang(BlockState state){
-        return Config.SIDE_HANG.contains(state.getBlock());
-    }
-    
     private static TreeDetectionResult TreeDetection(BlockPos pos, LevelAccessor levelAc, List<BlockPos> blocksToIgnore) {
         if (levelAc instanceof Level level) {
             if(Sable.HELPER.getContaining(level, new Vec3i(pos.getX(), pos.getY(), pos.getZ())) != null) return null;
 
-            BFSResult result = bfs(level, pos, Config.MAX_BLOCKS_FOR_TREE.get(), blocksToIgnore);
+            BFSResult result = TreeBfs(level, pos, Config.MAX_BLOCKS_FOR_TREE.get(), blocksToIgnore);
             if (result == null) return null;
             
+            List<BlockPos> blocks = result.poses;
+
+            final BoundingBox boundingBox = BoundingBox.fromCorners(pos, pos);
+            final BoundingBox3i bounds = new BoundingBox3i(boundingBox);
+            bounds.set(
+                    result.Min.getX() - 1,
+                    result.Min.getY() - 1,
+                    result.Min.getZ() - 1,
+                    result.Max.getX() + 1,
+                    result.Max.getY() + 1,
+                    result.Max.getZ() + 1
+            );
+
+            final ServerSubLevel subLevel = SubLevelAssemblyHelper.assembleBlocks((ServerLevel) level, pos, blocks, bounds);
+            return new TreeDetectionResult(subLevel, blocks);
+        }
+        return null;
+    }
+    
+    private static TreeDetectionResult MushroomDetection(BlockPos pos, LevelAccessor levelAc, List<BlockPos> blocksToIgnore){
+        if (levelAc instanceof Level level) {
+            if(Sable.HELPER.getContaining(level, new Vec3i(pos.getX(), pos.getY(), pos.getZ())) != null) return null;
+
+            BFSResult result = MushroomBfs(level, pos, Config.MAX_BLOCKS_FOR_MUSHROOM.get(), blocksToIgnore);
+            if (result == null) return null;
+
             List<BlockPos> blocks = result.poses;
 
             final BoundingBox boundingBox = BoundingBox.fromCorners(pos, pos);
@@ -156,7 +159,68 @@ public class BreakingBlockHandler {
             {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}
     };
     
-    static @Nullable BFSResult bfs(LevelAccessor level, @NotNull BlockPos start, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
+    static @Nullable BFSResult MushroomBfs(LevelAccessor level, @NotNull BlockPos start, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
+        List<BlockPos> result = new ArrayList<>();
+        Set<BlockPos> visited = new HashSet<>();
+        Queue<BlockPos> queue = new LinkedList<>();
+
+        int minX = start.getX();
+        int minY = start.getY();
+        int minZ = start.getZ();
+        int maxX = start.getX();
+        int maxY = start.getY();
+        int maxZ = start.getZ();
+
+        int count = 1;
+        boolean hasCap = false;
+        
+        queue.add(start);
+        visited.add(start);
+
+        while (!queue.isEmpty() && count < MaxBlockCount) {
+            BlockPos current = queue.poll();
+            BlockState lastBlockState = level.getBlockState(current);
+
+            if(!blocksToIgnore.contains(current)) {
+                result.add(current);
+                if(count++ > Config.MAX_BLOCKS_FOR_MUSHROOM.get()) return null;
+            }
+            
+            for (int[] dir : directions) {
+                BlockPos next = current.offset(dir[0], dir[1], dir[2]);
+
+                BlockState blockState = level.getBlockState(next);
+                
+                if(Config.STEMS.contains(lastBlockState.getBlock()) && Arrays.equals(dir, new int[]{0, -1, 0})) {
+                    boolean isSolidSupport = !blockState.getCollisionShape(level, next).isEmpty();
+
+                    if( isSolidSupport
+                            && !visited.contains(next)
+                            && !Config.CAPS.contains(blockState.getBlock())
+                            && !blockState.is(BlockTags.AIR)
+                            && !Config.STEMS.contains(blockState.getBlock())) return null;
+                }
+                
+                if (!visited.contains(next) && !blocksToIgnore.contains(next)) {
+                    if(Config.CAPS.contains(blockState.getBlock())) {
+                        hasCap = true;
+                        visited.add(next);
+                        queue.add(next);
+                    } else
+                    if (Config.STEMS.contains(blockState.getBlock())) {
+                        visited.add(next);
+                        queue.add(next);
+                    }
+                }
+            }
+        }
+
+        if(!hasCap) return null;
+        
+        return new BFSResult(result, new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
+    }
+    
+    static @Nullable BFSResult TreeBfs(LevelAccessor level, @NotNull BlockPos start, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
         List<BlockPos> result = new ArrayList<>();
         List<BlockPos> PendingRemoval = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
@@ -358,7 +422,7 @@ public class BreakingBlockHandler {
         }
     }
 
-    public static void handleExplosion(Level level, List<BlockPos> validBlocks, Vec3 center) {
+    public static void handleTreeExplosion(Level level, List<BlockPos> validBlocks, Vec3 center) {
         Set<BlockPos> checkedPositions = new HashSet<>(validBlocks);
         
         List<BlockPos> blocksToIgnore = new ArrayList<>(validBlocks);
@@ -374,6 +438,36 @@ public class BreakingBlockHandler {
             if (checkedPositions.contains(pos)) continue;
             
             TreeDetectionResult result = TreeDetection(pos, level, blocksToIgnore);
+            if(result == null) continue;
+            checkedPositions.addAll(result.logs);
+            TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(center.x, 0, center.z));
+
+            Fallingtrees.pendingImpulses.add(
+                    new ImpulseData(
+                            result.subLevel,
+                            directionData.treeDir.add(0, 0.33333, 0).mul(6).mul(Config.EXPLOSION_FORCE_MULTIPLIER.get()),
+                            directionData.angular.mul(6).mul(Config.EXPLOSION_FORCE_MULTIPLIER.get())
+                    )
+            );
+        }
+    }
+
+    public static void handleMushroomExplosion(Level level, List<BlockPos> validBlocks, Vec3 center) {
+        Set<BlockPos> checkedPositions = new HashSet<>(validBlocks);
+
+        List<BlockPos> blocksToIgnore = new ArrayList<>(validBlocks);
+
+        //Filter out blocks to only keep the top most
+        validBlocks.removeIf(pos ->
+                checkedPositions.contains(pos.above())
+        );
+        validBlocks = validBlocks.stream().map(BlockPos::above).toList();
+        checkedPositions.clear();
+
+        for (BlockPos pos : validBlocks) {
+            if (checkedPositions.contains(pos)) continue;
+
+            TreeDetectionResult result = MushroomDetection(pos, level, blocksToIgnore);
             if(result == null) continue;
             checkedPositions.addAll(result.logs);
             TreeDirectionData directionData = GetDirectionData(pos, new Vector3d(center.x, 0, center.z));

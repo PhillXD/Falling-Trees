@@ -3,7 +3,6 @@ package philxd.fallingtrees;
 
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -40,28 +39,42 @@ public class Fallingtrees {
         @SubscribeEvent
         public static void onBlockBreak(BlockEvent.BreakEvent event) {
             BlockState state = event.getLevel().getBlockState(event.getPos().above());
-            if (state.is(BlockTags.LOGS)) {
-                BreakingBlockHandler.handleBreakingBlock(event);
+            if (Config.LOGS.contains(state.getBlock())) {
+                BreakingBlockHandler.handleBreakingTreeBlock(event);
+            }else
+            if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
+                BreakingBlockHandler.handleBreakingMushroomBlock(event);
             }
         }
 
         @SubscribeEvent
         public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
-            List<BlockPos> validBlocks = new ArrayList<>(event.getAffectedBlocks());
-            validBlocks.removeIf(blockPos -> {
+            List<BlockPos> validTreeBlocks = new ArrayList<>(event.getAffectedBlocks());
+            validTreeBlocks.removeIf(blockPos -> {
                 BlockState state = event.getLevel().getBlockState(blockPos.above());
                 BlockState ownState = event.getLevel().getBlockState(blockPos);
-                return !(state.is(BlockTags.LOGS) || ownState.is(BlockTags.LOGS));
+                return !(Config.LOGS.contains(state.getBlock()) || Config.LOGS.contains(ownState.getBlock()));
             });
             
-            BreakingBlockHandler.handleExplosion(event.getLevel(), validBlocks, event.getExplosion().center());
+            BreakingBlockHandler.handleTreeExplosion(event.getLevel(), validTreeBlocks, event.getExplosion().center());
+            if(Config.DO_MUSHROOM_FALL.get()) {
+                List<BlockPos> validMushroomBlocks = new ArrayList<>(event.getAffectedBlocks());
+                validMushroomBlocks.removeIf(blockPos -> {
+                    BlockState state = event.getLevel().getBlockState(blockPos.above());
+                    BlockState ownState = event.getLevel().getBlockState(blockPos);
+                    return !(Config.STEMS.contains(state.getBlock()) || Config.CAPS.contains(ownState.getBlock()));
+                });
+                BreakingBlockHandler.handleMushroomExplosion(event.getLevel(), validMushroomBlocks, event.getExplosion().center());
+            }
         }
         
         @SubscribeEvent
         public static void onLivingDestroyBlock(LivingDestroyBlockEvent event) {
             BlockState state = event.getEntity().level().getBlockState(event.getPos().above());
-            if (state.is(BlockTags.LOGS)) {
-                BreakingBlockHandler.handleLivingBreakingBlock(event);
+            if (Config.LOGS.contains(state.getBlock())) {
+                BreakingBlockHandler.handleLivingBreakingTreeBlock(event);
+            }else if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
+                BreakingBlockHandler.handleLivingBreakingMushroomBlock(event);
             }
         }
 

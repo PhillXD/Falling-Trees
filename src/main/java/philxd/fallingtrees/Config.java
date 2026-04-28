@@ -1,5 +1,6 @@
 package philxd.fallingtrees;
 
+import com.google.gson.JsonArray;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -23,12 +24,18 @@ public class Config {
     public static final ModConfigSpec.IntValue MAX_BLOCKS_FOR_TREE = BUILDER.comment("Maximum number of blocks that can be broken in a single tree fall").defineInRange("maxBlocksForTree", 650, 1, 10000);
     public static final ModConfigSpec.BooleanValue DESTROY_LEAVES = BUILDER.comment("Whether leaves should be destroyed when a tree falls").define("destroyLeaves", false);
     
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> LOGS_ = BUILDER.comment("List of logs to be considered as tree logs").defineList("logs",java.util.List.of("#minecraft:logs"), Config::validateItemName);
+    public static final ModConfigSpec.BooleanValue DO_MUSHROOM_FALL = BUILDER.comment("Whether mushrooms should fall when broken").define("doMushroomFall", true);
+    
+    public static final ModConfigSpec.IntValue MAX_BLOCKS_FOR_MUSHROOM = BUILDER.comment("Maximum number of blocks that can be broken in a single mushroom fall").defineInRange("maxBlocksForMushroom", 200, 1, 10000);
+    
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> STEMS_ = BUILDER.comment("List of stem blocks to be considered as mushroom stems").defineList("stems", java.util.List.of("minecraft:mushroom_stem"), Config::validateItemName);
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> CAPS_ = BUILDER.comment("List of cap blocks to be considered as mushroom caps").defineList("caps", java.util.List.of("minecraft:brown_mushroom_block", "minecraft:red_mushroom_block"), Config::validateItemName);
 
     private static boolean validateItemName(Object o) {
         return true; //I don't know how I would check if it's a valid item/tag, so I'll just allow everything for now
     }
 
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> LOGS_ = BUILDER.comment("List of logs to be considered as tree logs").defineList("logs",java.util.List.of("#minecraft:logs"), Config::validateItemName);
     private static final ModConfigSpec.ConfigValue<List<? extends String>> LEAVES_ = BUILDER.comment("List of leaves to be considered as tree leaves").defineList("leaves", java.util.List.of("#minecraft:leaves"), Config::validateItemName);
     private static final ModConfigSpec.ConfigValue<List<? extends String>> SIDE_ATTACH_ = BUILDER.comment("List of blocks that can be attached to tree logs on the side e.g. Cocoa").defineList("sideAttach", java.util.List.of("minecraft:cocoa"), Config::validateItemName);
     private static final ModConfigSpec.ConfigValue<List<? extends String>> TOP_ATTACH_ = BUILDER.comment("List of blocks that can be attached to a tree on the top e.g. Snow").defineList("topAttach", java.util.List.of("minecraft:moss_carpet", "minecraft:snow", "#minecraft:wool_carpets"), Config::validateItemName);
@@ -39,6 +46,8 @@ public class Config {
     public static final Set<Block> SIDE_ATTACH = new ObjectOpenHashSet<>();
     public static final Set<Block> TOP_ATTACH = new ObjectOpenHashSet<>();
     public static final Set<Block> SIDE_HANG = new ObjectOpenHashSet<>();
+    public static final Set<Block> STEMS = new ObjectOpenHashSet<>();
+    public static final Set<Block> CAPS = new ObjectOpenHashSet<>();
     
     static final ModConfigSpec SPEC = BUILDER.build();
 
@@ -48,12 +57,16 @@ public class Config {
         SIDE_ATTACH.clear();
         TOP_ATTACH.clear();
         SIDE_HANG.clear();
+        STEMS.clear();
+        CAPS.clear();
         
         resolveBlocks(LOGS_.get(), LOGS);
         resolveBlocks(LEAVES_.get(), LEAVES);
         resolveBlocks(SIDE_ATTACH_.get(), SIDE_ATTACH);
         resolveBlocks(TOP_ATTACH_.get(), TOP_ATTACH);
         resolveBlocks(SIDE_HANG_.get(), SIDE_HANG);
+        resolveBlocks(STEMS_.get(), STEMS);
+        resolveBlocks(CAPS_.get(), CAPS);
     }
 
     private static void resolveBlocks(
