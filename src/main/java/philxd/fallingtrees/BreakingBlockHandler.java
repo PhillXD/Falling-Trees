@@ -96,7 +96,7 @@ public class BreakingBlockHandler {
         return new TreeDirectionData(treeDir, angular);
     }
     
-    private static TreeDetectionResult TreeDetection(BlockPos pos, LevelAccessor levelAc, List<BlockPos> blocksToIgnore) {
+    public static TreeDetectionResult TreeDetection(BlockPos pos, LevelAccessor levelAc, List<BlockPos> blocksToIgnore) {
         if (levelAc instanceof Level level) {
             if(Sable.HELPER.getContaining(level, new Vec3i(pos.getX(), pos.getY(), pos.getZ())) != null) return null;
 

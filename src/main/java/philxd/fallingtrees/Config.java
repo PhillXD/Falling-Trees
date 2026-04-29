@@ -23,6 +23,8 @@ public class Config {
     public static final ModConfigSpec.DoubleValue EXPLOSION_FORCE_MULTIPLIER = BUILDER.comment("Multiplier for the force applied when an explosion breaks a tree").defineInRange("explosionForceMultiplier", 1.0, 0.01, 100);
     public static final ModConfigSpec.IntValue MAX_BLOCKS_FOR_TREE = BUILDER.comment("Maximum number of blocks that can be broken in a single tree fall").defineInRange("maxBlocksForTree", 650, 1, 10000);
     public static final ModConfigSpec.BooleanValue DESTROY_LEAVES = BUILDER.comment("Whether leaves should be destroyed when a tree falls").define("destroyLeaves", false);
+
+    public static final ModConfigSpec.BooleanValue TREE_FALL_IN_CREATIVE = BUILDER.comment("Whether trees should fall in creative mode (only for breaking them yourself)").define("treeFallInCreative", true);
     
     public static final ModConfigSpec.BooleanValue DO_MUSHROOM_FALL = BUILDER.comment("Whether mushrooms should fall when broken").define("doMushroomFall", true);
     

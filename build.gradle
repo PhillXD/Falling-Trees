@@ -103,6 +103,7 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 dependencies {
     api("dev.ryanhcode.sable:sable-common-${project.minecraft_version}:${project.sable_version}")
+    compileOnly(files("libs/TreeChop-1.21.1-neoforge-0.19.3.jar"))
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
