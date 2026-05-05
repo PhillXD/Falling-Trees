@@ -1,6 +1,7 @@
 package philxd.fallingtrees;
 
 
+import com.mojang.datafixers.kinds.Const;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
@@ -46,21 +47,35 @@ public class Fallingtrees {
     @EventBusSubscriber(modid = MODID, bus = EventBusSubscriber.Bus.GAME)
     public static class BlockEventHandler {
 
+        private static int[][] blockOffsets = {
+                {0, 0},
+                {1, 0},
+                {-1, 0},
+                {0, 1},
+                {0, -1}
+        };
+        
         @SubscribeEvent
         public static void onBlockBreak(BlockEvent.BreakEvent event) {
-            BlockState state = event.getLevel().getBlockState(event.getPos().above());
-            if(event.getPlayer().isCreative()) {
-                if(!Config.TREE_FALL_IN_CREATIVE.get()) return;
-                if (Config.LOGS.contains(state.getBlock())) {
-                    BreakingBlockHandler.handleBreakingTreeBlock(event);
-                } else if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
-                    BreakingBlockHandler.handleBreakingMushroomBlock(event);
-                }
-            }else {
-                if (!TreeChopPresent && Config.LOGS.contains(state.getBlock())) {
-                    BreakingBlockHandler.handleBreakingTreeBlock(event);
-                } else if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
-                    BreakingBlockHandler.handleBreakingMushroomBlock(event);
+            for(var offset : blockOffsets) {
+                BlockState state = event.getLevel().getBlockState(event.getPos().offset(offset[0], 1, offset[1]));
+                if (event.getPlayer().isCreative()) {
+                    if (!Config.TREE_FALL_IN_CREATIVE.get()) return;
+                    if (Config.LOGS.contains(state.getBlock())) {
+                        BreakingBlockHandler.handleBreakingTreeBlock(event);
+                        return;
+                    } else if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
+                        BreakingBlockHandler.handleBreakingMushroomBlock(event);
+                        return;
+                    }
+                } else {
+                    if (!TreeChopPresent && Config.LOGS.contains(state.getBlock())) {
+                        BreakingBlockHandler.handleBreakingTreeBlock(event);
+                        return;
+                    } else if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
+                        BreakingBlockHandler.handleBreakingMushroomBlock(event);
+                        return;
+                    }
                 }
             }
         }
@@ -88,11 +103,13 @@ public class Fallingtrees {
         
         @SubscribeEvent
         public static void onLivingDestroyBlock(LivingDestroyBlockEvent event) {
-            BlockState state = event.getEntity().level().getBlockState(event.getPos().above());
-            if (Config.LOGS.contains(state.getBlock())) {
-                BreakingBlockHandler.handleLivingBreakingTreeBlock(event);
-            }else if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
-                BreakingBlockHandler.handleLivingBreakingMushroomBlock(event);
+            for(var offset : blockOffsets) {
+                BlockState state = event.getEntity().level().getBlockState(event.getPos().offset(offset[0], 1, offset[1]));
+                if (Config.LOGS.contains(state.getBlock())) {
+                    BreakingBlockHandler.handleLivingBreakingTreeBlock(event);
+                } else if (Config.DO_MUSHROOM_FALL.get() && Config.STEMS.contains(state.getBlock())) {
+                    BreakingBlockHandler.handleLivingBreakingMushroomBlock(event);
+                }
             }
         }
 

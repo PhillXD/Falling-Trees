@@ -26,6 +26,8 @@ public class Config {
 
     public static final ModConfigSpec.BooleanValue TREE_FALL_IN_CREATIVE = BUILDER.comment("Whether trees should fall in creative mode (only for breaking them yourself)").define("treeFallInCreative", true);
     
+    public static final ModConfigSpec.BooleanValue TREE_FALL_ONE_BLOCK_BREAK = BUILDER.comment("Whether trees should fall when a block is broken, even if it still has ground support").define("treeFallOneBlockBreak", false);
+    
     public static final ModConfigSpec.BooleanValue DO_MUSHROOM_FALL = BUILDER.comment("Whether mushrooms should fall when broken").define("doMushroomFall", true);
     
     public static final ModConfigSpec.IntValue MAX_BLOCKS_FOR_MUSHROOM = BUILDER.comment("Maximum number of blocks that can be broken in a single mushroom fall").defineInRange("maxBlocksForMushroom", 200, 1, 10000);

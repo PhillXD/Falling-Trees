@@ -9,11 +9,16 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -191,9 +196,14 @@ public class BreakingBlockHandler {
 
                 BlockState blockState = level.getBlockState(next);
                 
+                if(Config.TREE_FALL_ONE_BLOCK_BREAK.get() && dir[1] == -1 && Config.STEMS.contains(lastBlockState.getBlock())) {
+                    continue; //Skip searching down, so only parts above where you broke actually fall
+                }
+                
                 if(Config.STEMS.contains(lastBlockState.getBlock()) && Arrays.equals(dir, new int[]{0, -1, 0})) {
                     boolean isSolidSupport = !blockState.getCollisionShape(level, next).isEmpty();
 
+                    
                     if( isSolidSupport
                             && !visited.contains(next)
                             && !Config.CAPS.contains(blockState.getBlock())
@@ -275,6 +285,10 @@ public class BreakingBlockHandler {
                 
                 BlockState blockState = level.getBlockState(next);
 
+                if(Config.TREE_FALL_ONE_BLOCK_BREAK.get() && dir[1] == -1 && Config.LOGS.contains(lastBlockState.getBlock())) {
+                    continue; //Skip searching down, so only parts above where you broke actually fall
+                }
+                
                 if (!visited.contains(next) && Config.SIDE_HANG.contains(blockState.getBlock())) {
                     BlockPos vinePos = next;
                     while(!visited.contains(vinePos) && Config.SIDE_HANG.contains(level.getBlockState(vinePos).getBlock())) {
@@ -378,11 +392,25 @@ public class BreakingBlockHandler {
         int removalParticleReduction = Math.max(PendingRemoval.size() / 20, 8);
         
         for (BlockPos pos: PendingRemoval) {
+            BlockState state = level.getBlockState(pos);
+
+            LootParams.Builder lootParams = new LootParams.Builder((ServerLevel) level)
+                    .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+                    .withParameter(LootContextParams.TOOL, ItemStack.EMPTY)
+                    .withOptionalParameter(LootContextParams.THIS_ENTITY, null);
+            
+            List<ItemStack> drops = state.getDrops(lootParams);
+
+            for (var drop : drops) {
+                Block.popResource((Level)level, pos, drop);
+            }
+            
             if(removalCount % removalParticleReduction == 0) {
                 level.destroyBlock(pos, false);
             }else {
                 level.removeBlock(pos, false);
             }
+            
             removalCount++;
         }
         
