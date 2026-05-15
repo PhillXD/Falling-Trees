@@ -28,7 +28,18 @@ public class Config {
     
     public static final ModConfigSpec.BooleanValue TREE_FALL_ONE_BLOCK_BREAK = BUILDER.comment("Whether trees should fall when a block is broken, even if it still has ground support").define("treeFallOneBlockBreak", false);
     
+    public static final ModConfigSpec.BooleanValue DO_CORNER_DETECTION = BUILDER.comment("Whether to include corners when checking trees. Sable won't attach those blocks, but some mods have trees that do that").define("doCornerDetection", false);
+    public static final ModConfigSpec.BooleanValue DO_DIAGONAL_LEAF_DETECTION = BUILDER.comment("Whether to include diagonal blocks when checking for leaves, on default trees this is not needed").define("doDiagonalLeafDetection", false);
+    public static final ModConfigSpec.BooleanValue DO_CORNER_LEAF_DETECTION = BUILDER.comment("Whether to include corner blocks when checking for leaves, on default trees this is not needed").define("doCornerLeafDetection", false);
+    
+    public static final ModConfigSpec.BooleanValue DO_DIAGONAL_STEM_DETECTION = BUILDER.comment("Whether to include diagonal blocks when checking for stems, on default mushrooms this is not needed").define("doDiagonalStemDetection", false);
+    public static final ModConfigSpec.BooleanValue DO_CORNER_STEM_DETECTION = BUILDER.comment("Whether to include corner blocks when checking for stems, on default mushrooms this is not needed").define("doCornerStemDetection", false);
+    public static final ModConfigSpec.BooleanValue DO_DIAGONAL_CAP_DETECTION = BUILDER.comment("Whether to include diagonal blocks when checking for caps").define("doDiagonalCapDetection", true);
+    public static final ModConfigSpec.BooleanValue DO_CORNER_CAP_DETECTION = BUILDER.comment("Whether to include corner blocks when checking for caps, on default mushrooms this is not needed").define("doCornerCapDetection", false);
+    
     public static final ModConfigSpec.BooleanValue DO_MUSHROOM_FALL = BUILDER.comment("Whether mushrooms should fall when broken").define("doMushroomFall", true);
+    
+    public static final ModConfigSpec.BooleanValue ALWAYS_MANUAL_LEAF_DISTANCE_CHECK = BUILDER.comment("Whether to always check leaf distance manually, this is a lot more expensive to do than the default, but some mods have some weird trees that don't work with the default detection").define("alwaysManualLeafDistanceCheck", false);
     
     public static final ModConfigSpec.IntValue MAX_BLOCKS_FOR_MUSHROOM = BUILDER.comment("Maximum number of blocks that can be broken in a single mushroom fall").defineInRange("maxBlocksForMushroom", 200, 1, 10000);
     
@@ -41,9 +52,11 @@ public class Config {
 
     private static final ModConfigSpec.ConfigValue<List<? extends String>> LOGS_ = BUILDER.comment("List of logs to be considered as tree logs").defineList("logs",java.util.List.of("#minecraft:logs"), Config::validateItemName);
     private static final ModConfigSpec.ConfigValue<List<? extends String>> LEAVES_ = BUILDER.comment("List of leaves to be considered as tree leaves").defineList("leaves", java.util.List.of("#minecraft:leaves"), Config::validateItemName);
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> SIDE_ATTACH_ = BUILDER.comment("List of blocks that can be attached to tree logs on the side e.g. Cocoa").defineList("sideAttach", java.util.List.of("minecraft:cocoa"), Config::validateItemName);
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> TOP_ATTACH_ = BUILDER.comment("List of blocks that can be attached to a tree on the top e.g. Snow").defineList("topAttach", java.util.List.of("minecraft:moss_carpet", "minecraft:snow", "#minecraft:wool_carpets"), Config::validateItemName);
-    private static final ModConfigSpec.ConfigValue<List<? extends String>> SIDE_HANG_ = BUILDER.comment("List of blocks that can hang from a tree on the side e.g. Vine (Vanilla is always included)").defineList("sideHang", java.util.List.of("minecraft:vine"), Config::validateItemName);
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> SIDE_ATTACH_ = BUILDER.comment("List of blocks that can be attached to tree logs on the side e.g. Cocoa").defineList("sideAttach", 
+            java.util.List.of("minecraft:cocoa","nomansland:shelf_mushroom","nomansland:shelf_mushroom_block", "nomansland:icicles", "nomansland:beard_moss", "environmental:pinecone", "minecraft:resin_clump", "minecraft:creaking_heart", "minecraft:pale_hanging_moss"),
+            Config::validateItemName);
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> TOP_ATTACH_ = BUILDER.comment("List of blocks that can be attached to a tree on the top e.g. Snow").defineList("topAttach", java.util.List.of("minecraft:moss_carpet", "minecraft:snow", "#minecraft:wool_carpets", "minecraft:leaf_litter"), Config::validateItemName);
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> SIDE_HANG_ = BUILDER.comment("List of blocks that can hang from a tree on the side e.g. Vine (Vanilla is always included)").defineList("sideHang", java.util.List.of("minecraft:vine","nomansland:cut_vine"), Config::validateItemName);
     
     public static final Set<Block> LOGS = new ObjectOpenHashSet<>();
     public static final Set<Block> LEAVES = new ObjectOpenHashSet<>();

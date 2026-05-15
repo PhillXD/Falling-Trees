@@ -26,7 +26,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
+import java.lang.reflect.Array;
 import java.util.*;
+import java.util.stream.Stream;
 
 public class BreakingBlockHandler {
     
@@ -154,15 +156,21 @@ public class BreakingBlockHandler {
     }
 
     private static final int[][] directions = {
-            {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1},
+            {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}
+    };
+    
+    private static final int[][] corners = {
+            {1,1,1}, {-1,1,1}, {1,-1,1}, {-1,-1,1},
+            {1,1,-1}, {-1,1,-1}, {1,-1,-1}, {-1,-1,-1}
+    };
+    
+    private static final int[][] diagonals = {
             {1,1,0}, {-1,1,0}, {1,-1,0}, {-1,-1,0},
             {1,0,1}, {-1,0,1}, {1,0,-1}, {-1,0,-1},
             {0,1,1}, {0,-1,1}, {0,1,-1}, {0,-1,-1}
     };
     
-    private static final int[][] leafDirections = {
-            {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}
-    };
+    private static final int[][] none = new int[0][0];
     
     static @Nullable BFSResult MushroomBfs(LevelAccessor level, @NotNull BlockPos start, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
         List<BlockPos> result = new ArrayList<>();
@@ -175,6 +183,23 @@ public class BreakingBlockHandler {
         int maxX = start.getX();
         int maxY = start.getY();
         int maxZ = start.getZ();
+        
+        
+        int[][] stemDirections =
+                Stream.concat(Stream.concat(
+                                Arrays.stream(directions),
+                                Arrays.stream(Config.DO_DIAGONAL_STEM_DETECTION.get()?diagonals : none)
+                            ),
+                        Arrays.stream(Config.DO_CORNER_STEM_DETECTION.get()? corners : none))
+                        .toArray(int[][]::new);
+        
+        int[][] capDirections =
+                Stream.concat(Stream.concat(
+                                Arrays.stream(directions),
+                                Arrays.stream(Config.DO_DIAGONAL_CAP_DETECTION.get()?diagonals : none)
+                        ),
+                        Arrays.stream(Config.DO_CORNER_CAP_DETECTION.get()? corners : none))
+                        .toArray(int[][]::new);
 
         int count = 1;
         boolean hasCap = false;
@@ -191,7 +216,12 @@ public class BreakingBlockHandler {
                 if(count++ > Config.MAX_BLOCKS_FOR_MUSHROOM.get()) return null;
             }
             
-            for (int[] dir : directions) {
+            int[][] nextDirection =
+                Config.STEMS.contains(lastBlockState.getBlock())
+                    ? stemDirections
+                    : capDirections;
+            
+            for (int[] dir : nextDirection) {
                 BlockPos next = current.offset(dir[0], dir[1], dir[2]);
 
                 BlockState blockState = level.getBlockState(next);
@@ -209,6 +239,30 @@ public class BreakingBlockHandler {
                             && !Config.CAPS.contains(blockState.getBlock())
                             && !blockState.is(BlockTags.AIR)
                             && !Config.STEMS.contains(blockState.getBlock())) return null;
+                }
+
+                if (!visited.contains(next) && Config.SIDE_HANG.contains(blockState.getBlock())) {
+                    BlockPos vinePos = next;
+                    while(!visited.contains(vinePos) && Config.SIDE_HANG.contains(level.getBlockState(vinePos).getBlock())) {
+                        visited.add(vinePos);
+                        result.add(vinePos);
+                        vinePos = vinePos.below();
+                    }
+                    continue;
+                }
+
+                if(Arrays.equals(dir, new int[]{0, 1, 0})) {
+                    if(Config.TOP_ATTACH.contains(blockState.getBlock())) {
+                        visited.add(next);
+                        result.add(next);
+                        continue;
+                    }
+                }
+                if(!visited.contains(next) && Config.SIDE_ATTACH.contains(blockState.getBlock()) && Config.LOGS.contains(lastBlockState.getBlock())) {
+                    if(dir[1] != 0) continue; //Only allow cocoa blocks at the same level of the checked block
+                    visited.add(next);
+                    result.add(next);
+                    continue;
                 }
                 
                 if (!visited.contains(next) && !blocksToIgnore.contains(next)) {
@@ -231,6 +285,20 @@ public class BreakingBlockHandler {
     }
     
     static @Nullable BFSResult TreeBfs(LevelAccessor level, @NotNull BlockPos start, int MaxBlockCount, @NotNull List<BlockPos> blocksToIgnore) {
+        
+        int[][] logDirections = 
+                Config.DO_CORNER_DETECTION.get()?
+                        Stream.concat(Stream.concat(Arrays.stream(directions),Arrays.stream(diagonals)), Arrays.stream(corners)).toArray(int[][]::new):
+                        Stream.concat(Arrays.stream(directions), Arrays.stream(diagonals)).toArray(int[][]::new);
+        int[][] leafDirections = 
+                Stream.concat(Stream.concat(
+                    Arrays.stream(directions),
+                    Arrays.stream(Config.DO_DIAGONAL_LEAF_DETECTION.get()?diagonals : none)
+                ),
+                Arrays.stream(Config.DO_CORNER_LEAF_DETECTION.get()? corners : none))
+                .toArray(int[][]::new);
+        
+        
         List<BlockPos> result = new ArrayList<>();
         List<BlockPos> PendingRemoval = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
@@ -269,7 +337,7 @@ public class BreakingBlockHandler {
             
             int[][] nextDirections;
             if(Config.LOGS.contains(lastBlockState.getBlock())) {
-                nextDirections = directions;
+                nextDirections = logDirections;
             }else {
                 nextDirections = leafDirections;
             }
@@ -331,7 +399,7 @@ public class BreakingBlockHandler {
                 
                 if (!visited.contains(next) && (Config.LOGS.contains(blockState.getBlock()) || Config.LEAVES.contains(blockState.getBlock())) ) {
                     
-                    if(blockState.hasProperty(LeavesBlock.DISTANCE)) {
+                    if(!Config.ALWAYS_MANUAL_LEAF_DISTANCE_CHECK.get() && blockState.hasProperty(LeavesBlock.DISTANCE)) {
                         int distance = blockState.getValue(LeavesBlock.DISTANCE);
                         if(distance > 6) continue;
                         if(lastBlockState.hasProperty(LeavesBlock.DISTANCE)) {
@@ -358,7 +426,7 @@ public class BreakingBlockHandler {
                             if(leafDistance.containsKey(current)){
                                 int distance = leafDistance.get(current);
                                 if(distance > 1) {
-                                    handleOtherTreeLeafSpread(next, leafDistance, level, result, queue);
+                                    handleOtherTreeLeafSpread(next, leafDistance, level, result, queue, leafDirections);
                                     continue;
                                 }
                             }
@@ -417,7 +485,7 @@ public class BreakingBlockHandler {
         return new BFSResult(result, new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
     }
 
-    private static void handleOtherTreeLeafSpread(BlockPos startPos, Map<BlockPos, Integer> leafDistance, LevelAccessor level, List<BlockPos> result, Queue<BlockPos> queue) {
+    private static void handleOtherTreeLeafSpread(BlockPos startPos, Map<BlockPos, Integer> leafDistance, LevelAccessor level, List<BlockPos> result, Queue<BlockPos> queue, int[][] leafDirections) {
         Set<BlockPos> Visited = new HashSet<>();
         Queue<BlockPos> NextBatch = new LinkedList<>();
         Queue<BlockPos> Remaining = new LinkedList<>();

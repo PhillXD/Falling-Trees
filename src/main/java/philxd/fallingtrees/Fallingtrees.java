@@ -1,7 +1,6 @@
 package philxd.fallingtrees;
 
 
-import com.mojang.datafixers.kinds.Const;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
@@ -55,9 +54,25 @@ public class Fallingtrees {
                 {0, -1}
         };
         
+        private static int[][] blockOffsetsDiagonal = {
+                {0, 0},
+                {1, 0},
+                {-1, 0},
+                {0, 1},
+                {0, -1},
+                {1, 1},
+                {1, -1},
+                {-1, 1},
+                {-1, -1}
+        };
+        
         @SubscribeEvent
         public static void onBlockBreak(BlockEvent.BreakEvent event) {
-            for(var offset : blockOffsets) {
+            
+            int[][] localBlockOffsets = Config.DO_CORNER_DETECTION.get()?blockOffsetsDiagonal:blockOffsets;
+
+            
+            for(var offset : localBlockOffsets) {
                 BlockState state = event.getLevel().getBlockState(event.getPos().offset(offset[0], 1, offset[1]));
                 if (event.getPlayer().isCreative()) {
                     if (!Config.TREE_FALL_IN_CREATIVE.get()) return;
@@ -103,7 +118,9 @@ public class Fallingtrees {
         
         @SubscribeEvent
         public static void onLivingDestroyBlock(LivingDestroyBlockEvent event) {
-            for(var offset : blockOffsets) {
+            int[][] localBlockOffsets = Config.DO_CORNER_DETECTION.get()?blockOffsetsDiagonal:blockOffsets;
+            
+            for(var offset : localBlockOffsets) {
                 BlockState state = event.getEntity().level().getBlockState(event.getPos().offset(offset[0], 1, offset[1]));
                 if (Config.LOGS.contains(state.getBlock())) {
                     BreakingBlockHandler.handleLivingBreakingTreeBlock(event);
