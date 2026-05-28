@@ -44,6 +44,53 @@ public class BreakingBlockHandler {
         handleBlockBroken(event.getPos(), event.getEntity(), BreakingBlockHandler::MushroomDetection);
     }
 
+    public static int[][] blockOffsets = {
+            {1, 0},
+            {-1, 0},
+            {0, 1},
+            {0, -1}
+    };
+
+    public static int[][] blockOffsetsDiagonal = {
+            {1, 1},
+            {1, -1},
+            {-1, 1},
+            {-1, -1}
+    };
+    
+    public static void handleUpdateBrokeMushroom(LevelAccessor level, BlockPos EventPos) {
+        
+        int[][] offsets = {{0,0}};
+        if(Config.DO_DIAGONAL_STEM_DETECTION.get()) offsets = Stream.concat(Arrays.stream(offsets),Arrays.stream(blockOffsets)).toArray(int[][]::new);
+        if(Config.DO_CORNER_STEM_DETECTION.get()) offsets = Stream.concat(Arrays.stream(offsets), Arrays.stream(blockOffsetsDiagonal)).toArray(int[][]::new);
+        
+        for(int[] offset : offsets) {
+            BlockPos pos = EventPos.offset(offset[0], -1, offset[1]);
+            BlockState state = level.getBlockState(pos);
+            if(!state.getCollisionShape(level, pos).isEmpty()) return; //Skip because the block is on solid ground
+        }
+
+        List<BlockPos> blocksToIgnore = new ArrayList<>();
+
+        MushroomDetection(EventPos, level, blocksToIgnore);
+    }
+
+    public static void handleUpdateBrokeTree(LevelAccessor level, BlockPos EventPos) {
+        int[][] offsets = {{0,0}};
+        offsets = Stream.concat(Arrays.stream(offsets),Arrays.stream(blockOffsets)).toArray(int[][]::new);
+        if(Config.DO_CORNER_DETECTION.get()) offsets = Stream.concat(Arrays.stream(offsets), Arrays.stream(blockOffsetsDiagonal)).toArray(int[][]::new);
+
+        for(int[] offset : offsets) {
+            BlockPos pos = EventPos.offset(offset[0], -1, offset[1]);
+            BlockState state = level.getBlockState(pos);
+            if(!state.getCollisionShape(level, pos).isEmpty()) return; //Skip because the block is on solid ground
+        }
+
+        List<BlockPos> blocksToIgnore = new ArrayList<>();
+
+        TreeDetection(EventPos, level, blocksToIgnore);
+    }
+
     @FunctionalInterface
     public interface DetectionFunction {
         TreeDetectionResult detect(

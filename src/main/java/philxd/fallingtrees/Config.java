@@ -38,6 +38,7 @@ public class Config {
     public static final ModConfigSpec.BooleanValue DO_CORNER_CAP_DETECTION = BUILDER.comment("Whether to include corner blocks when checking for caps, on default mushrooms this is not needed").define("doCornerCapDetection", false);
     
     public static final ModConfigSpec.BooleanValue DO_MUSHROOM_FALL = BUILDER.comment("Whether mushrooms should fall when broken").define("doMushroomFall", true);
+    public static final ModConfigSpec.BooleanValue DO_BLOCK_UPDATE_FALL_CHECK = BUILDER.comment("Whether to check if a tree should fall on block updates. This would allow pistons,fire, and other things to fell trees, but it has a larger performance impact").define("doBlockUpdateFallCheck", false);
     
     public static final ModConfigSpec.BooleanValue ALWAYS_MANUAL_LEAF_DISTANCE_CHECK = BUILDER.comment("Whether to always check leaf distance manually, this is a lot more expensive to do than the default, but some mods have some weird trees that don't work with the default detection").define("alwaysManualLeafDistanceCheck", false);
     
